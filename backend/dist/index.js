@@ -36,24 +36,49 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+// server.ts
 const ws_1 = __importStar(require("ws"));
 const http_1 = __importDefault(require("http"));
-const server = http_1.default.createServer((req, res) => {
-    console.log(`${new Date()} Recieved request for ${req.url}`);
-    res.end("HI there");
+const tasks = [];
+const server = http_1.default.createServer((_, res) => {
+    res.writeHead(200);
+    res.end("📝 Collaborative To-Do WebSocket Server");
 });
 const wss = new ws_1.WebSocketServer({ server });
-wss.on('connection', (ws) => {
-    ws.on('error', console.error);
-    ws.on('message', (data) => {
-        wss.clients.forEach((client) => {
-            if (client.readyState === ws_1.default.OPEN) {
-                client.send(data);
+wss.on("connection", (ws) => {
+    // 1) Send current tasks on connect
+    ws.send(JSON.stringify({ type: "sync", tasks }));
+    ws.on("message", (msg) => {
+        try {
+            const data = JSON.parse(msg.toString());
+            switch (data.type) {
+                case "add": {
+                    const newTask = {
+                        id: Date.now().toString(),
+                        text: data.text,
+                        done: false,
+                    };
+                    tasks.push(newTask);
+                    break;
+                }
+                case "toggle": {
+                    const t = tasks.find((t) => t.id === data.id);
+                    if (t)
+                        t.done = !t.done;
+                    break;
+                }
             }
-        });
+            // 2) Broadcast updated list to everyone
+            const payload = JSON.stringify({ type: "sync", tasks });
+            wss.clients.forEach((client) => {
+                if (client.readyState === ws_1.default.OPEN) {
+                    client.send(payload);
+                }
+            });
+        }
+        catch (err) {
+            console.error("Invalid message", err);
+        }
     });
-    ws.send('Hii from Server');
 });
-server.listen(8080, () => {
-    console.log(`${new Date()} Server is listening on port 8080`);
-});
+server.listen(8080, () => console.log(`✅ Server listening on ws://localhost:8080`));

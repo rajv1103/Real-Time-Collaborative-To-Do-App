@@ -1,110 +1,110 @@
-import { useEffect, useState } from 'react';
+// App.tsx
+import { useEffect, useState } from "react";
 
-function App() {
-  const [message, setMessage] = useState("");
-  const [socket, setSocket] = useState<WebSocket | null>(null);
-  const [latest, setLatest] = useState("");
+interface Task { id: string; text: string; done: boolean; }
+
+export default function App() {
+  const [socket, setSocket] = useState<WebSocket>();
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [newText, setNewText] = useState("");
 
   useEffect(() => {
     const ws = new WebSocket("ws://localhost:8080");
+    ws.onopen = () => setSocket(ws);
 
-    ws.onopen = () => {
-      console.log("Connected");
-      setSocket(ws);
-    };
-
-    ws.onmessage = async (event) => {
-      if (event.data instanceof Blob) {
-        const text = await event.data.text();
-        setLatest(text);
-      } else {
-        setLatest(event.data);
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === "sync") {
+        setTasks(msg.tasks);
       }
     };
 
-    return () => {
-      if (
-        ws.readyState === WebSocket.OPEN ||
-        ws.readyState === WebSocket.CONNECTING
-      ) {
-        ws.close();
-      }
-    };
+    return () => ws.close();
   }, []);
 
-  const sendMessage = () => {
-    if (socket && socket.readyState === WebSocket.OPEN) {
-      socket.send(message);
-    }
+  const send = (obj: object) => {
+    socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify(obj));
   };
 
+  const addTask = () => {
+    if (!newText.trim()) return;
+    send({ type: "add", text: newText.trim() });
+    setNewText("");
+  };
+
+  const toggle = (id: string) => send({ type: "toggle", id });
+
   return (
-    <div
-      style={{
-        fontFamily: "Arial, sans-serif",
-        backgroundColor: "#1e1e1e",
-        minHeight: "100vh",
-        color: "#ffffff",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "2rem",
-      }}
-    >
-      <h2 style={{ marginBottom: "1rem", color: "#00d8ff" }}>
-        WebSocket Messenger
-      </h2>
+    <div style={{
+      fontFamily: "Segoe UI, sans-serif",
+      background: "#f4f4f4",
+      minHeight: "100vh",
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      padding: "2rem"
+    }}>
+      <h1 style={{ color: "#333" }}>📝 Real-Time To-Do</h1>
 
-      <input
-        type="text"
-        onChange={(e) => setMessage(e.target.value)}
-        value={message}
-        placeholder="Type your message..."
-        style={{
-          padding: "10px 15px",
-          borderRadius: "8px",
-          border: "1px solid #444",
-          outline: "none",
-          marginBottom: "10px",
-          backgroundColor: "#2c2c2c",
-          color: "#fff",
-          width: "300px",
-        }}
-      />
-
-      <button
-        onClick={sendMessage}
-        style={{
-          padding: "10px 20px",
-          border: "none",
-          borderRadius: "8px",
-          backgroundColor: "#00d8ff",
-          color: "#000",
-          fontWeight: "bold",
-          cursor: "pointer",
-          marginBottom: "20px",
-        }}
-      >
-        Send
-      </button>
-
-      <div
-        style={{
-          backgroundColor: "#2a2a2a",
-          padding: "15px",
-          borderRadius: "8px",
-          minHeight: "50px",
-          minWidth: "300px",
-          textAlign: "center",
-          fontSize: "1.1rem",
-          border: "1px solid #444",
-        }}
-      >
-        {latest || "No messages yet."}
+      <div style={{ marginBottom: "1rem", display: "flex", gap: "0.5rem" }}>
+        <input
+          value={newText}
+          onChange={e => setNewText(e.target.value)}
+          placeholder="New task…"
+          style={{
+            padding: "0.5rem 1rem",
+            borderRadius: "4px",
+            border: "1px solid #ccc",
+            flexGrow: 1
+          }}
+        />
+        <button
+          onClick={addTask}
+          style={{
+            padding: "0.5rem 1rem",
+            border: "none",
+            borderRadius: "4px",
+            background: "#28a745",
+            color: "#fff",
+            cursor: "pointer"
+          }}
+        >
+          Add
+        </button>
       </div>
+
+      <ul style={{
+        listStyle: "none",
+        padding: 0,
+        width: "100%",
+        maxWidth: "400px"
+      }}>
+        {tasks.map(t => (
+          <li key={t.id}
+              onClick={() => toggle(t.id)}
+              style={{
+                background: "#fff",
+                marginBottom: "0.5rem",
+                padding: "0.75rem 1rem",
+                borderRadius: "4px",
+                border: "1px solid #ddd",
+                display: "flex",
+                alignItems: "center",
+                cursor: "pointer",
+                opacity: t.done ? 0.6 : 1,
+                textDecoration: t.done ? "line-through" : "none"
+              }}
+          >
+            <input
+              type="checkbox"
+              checked={t.done}
+              readOnly
+              style={{ marginRight: "0.75rem" }}
+            />
+            {t.text}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
-
-export default App;
